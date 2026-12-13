@@ -1,0 +1,26 @@
+CREATE TABLE IF NOT EXISTS tenants (
+  id TEXT PRIMARY KEY,
+  plan TEXT NOT NULL DEFAULT 'starter',
+  daily_budget_usd REAL NOT NULL DEFAULT 50.0,
+  pii_mode TEXT NOT NULL DEFAULT 'block',
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+  key_hash TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  label TEXT,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+
+CREATE TABLE IF NOT EXISTS request_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id TEXT NOT NULL,
+  routed_model TEXT NOT NULL,
+  status TEXT NOT NULL,
+  cost_usd REAL NOT NULL,
+  saved_usd REAL NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);

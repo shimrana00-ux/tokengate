@@ -1,0 +1,313 @@
+<!--
+  MIT License
+  Copyright (c) 2026 Author (GitHub: @your-username)
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="TokenGate — LLM Cost Router, Budget Guardrail & Prompt Telemetry SaaS Dashboard">
+<title>TokenGate — LLM Cost Router & Guardrails</title>
+<style>
+  :root {
+    --bg: #070a12;
+    --surface: #0f1626;
+    --surface-2: #172036;
+    --border: rgba(255,255,255,0.1);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --danger: #f43f5e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif; padding: 20px 16px 40px;
+  }
+  .container { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  header {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    border-bottom: 1px solid var(--border); padding-bottom: 14px;
+  }
+  h1 { margin: 0; font-size: 1.55rem; letter-spacing: -0.02em; }
+  .sub { margin: 3px 0 0; color: var(--muted); font-size: 0.88rem; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab {
+    background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 0.84rem; cursor: pointer;
+  }
+  .tab.active { background: var(--accent); color: #082f49; border-color: transparent; }
+  .panel { display: none; flex-direction: column; gap: 14px; }
+  .panel.active { display: flex; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .stat-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+  .stat-val { font-size: 1.5rem; font-weight: 800; margin-top: 4px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  label { display: block; font-size: 0.78rem; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font-family: inherit; font-size: 0.88rem;
+  }
+  button {
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 0.84rem; cursor: pointer; font-family: inherit;
+  }
+  button.primary { background: var(--accent); color: #082f49; border-color: transparent; }
+  button.danger { background: rgba(244,63,94,0.16); color: #fda4af; border-color: rgba(244,63,94,0.35); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: var(--surface-2); color: var(--muted); }
+  .badge.ok { background: rgba(16,185,129,0.18); color: #6ee7b7; }
+  .badge.warn { background: rgba(245,158,11,0.18); color: #fcd34d; }
+  .badge.danger { background: rgba(244,63,94,0.18); color: #fda4af; }
+  pre { background: #090d16; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 0.82rem; color: #93c5fd; border: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>TokenGate SaaS</h1>
+      <p class="sub">LLM Cost Router, PII Guardrail Proxy &amp; Per-Tenant Spend Control</p>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="sim">Router Simulator</button>
+      <button class="tab" data-tab="policies">Guardrail Policies</button>
+      <button class="tab" data-tab="keys">API Keys &amp; SDK</button>
+    </div>
+  </header>
+
+  <div class="stats">
+    <div class="card"><div class="stat-label">Requests Routed</div><div class="stat-val" id="stReq">0</div></div>
+    <div class="card"><div class="stat-label">Estimated Spend</div><div class="stat-val" id="stSpend">$0.0000</div></div>
+    <div class="card"><div class="stat-label">Saved vs Frontier</div><div class="stat-val" id="stSaved" style="color:var(--ok)">$0.0000</div></div>
+    <div class="card"><div class="stat-label">Blocked by Guardrails</div><div class="stat-val" id="stBlocked" style="color:var(--danger)">0</div></div>
+  </div>
+
+  <section class="panel active" id="panel-sim">
+    <div class="card">
+      <div class="grid-2">
+        <div>
+          <label>Tenant / Customer ID</label>
+          <input id="simTenant" value="acme_prod">
+        </div>
+        <div>
+          <label>Task Complexity</label>
+          <select id="simTier">
+            <option value="auto">Auto-Detect (Recommended)</option>
+            <option value="fast">Simple / Classification (Fast Model)</option>
+            <option value="frontier">Complex Reasoning (Frontier Model)</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <label>Test Prompt Payload</label>
+        <textarea id="simPrompt" rows="3" placeholder="Enter a prompt to test routing &amp; PII/budget guardrails...">Summarize this customer support ticket into 3 bullet points.</textarea>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="primary" id="runRouteBtn">Simulate /v1/route</button>
+        <button id="exportLogsBtn">Export Telemetry CSV</button>
+      </div>
+    </div>
+    <div class="card" style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Time</th><th>Tenant</th><th>Routed Model</th><th>Status</th><th>Cost</th><th>Savings</th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-policies">
+    <div class="card">
+      <div class="grid-2">
+        <div>
+          <label>Daily Budget Cap ($ USD)</label>
+          <input id="polCap" type="number" step="1" min="1" value="50">
+        </div>
+        <div>
+          <label>PII &amp; Secret Redaction</label>
+          <select id="polPii">
+            <option value="block">Block Requests Containing SSN / API Keys</option>
+            <option value="allow">Log Only (Audit Mode)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="primary" id="savePolBtn">Save Policy</button>
+        <span id="polMsg" class="badge ok" style="display:none;">Policy Updated</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-keys">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <strong>Tenant API Keys</strong>
+        <button class="primary" id="genKeyBtn">+ Generate API Key</button>
+      </div>
+      <div id="keyList" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+    <div class="card">
+      <label>3-Line Drop-In Python SDK Usage</label>
+      <pre>from tokengate import TokenGateClient
+client = TokenGateClient(api_key="tg_live_...", base_url="http://localhost:8080")
+res = client.route(prompt="Classify this ticket", tenant="acme_prod")</pre>
+    </div>
+  </section>
+</div>
+
+<script>
+const KEY = 'tokengate_saas_v1';
+let state = {
+  logs: [],
+  policy: { cap: 50, pii: 'block' },
+  keys: ['tg_live_demo_9f8a2c1b']
+};
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) state = JSON.parse(raw);
+} catch (e) {}
+
+function saveState() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+function render() {
+  let spend = 0, saved = 0, blocked = 0;
+  state.logs.forEach(l => {
+    spend += l.cost;
+    saved += l.saved;
+    if (l.status === 'BLOCKED') blocked++;
+  });
+  document.getElementById('stReq').textContent = state.logs.length;
+  document.getElementById('stSpend').textContent = '$' + spend.toFixed(4);
+  document.getElementById('stSaved').textContent = '$' + saved.toFixed(4);
+  document.getElementById('stBlocked').textContent = blocked;
+
+  const body = document.getElementById('logBody');
+  if (!state.logs.length) {
+    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;">No requests yet. Click Simulate /v1/route above.</td></tr>';
+  } else {
+    body.innerHTML = state.logs.slice(0, 30).map(l => `
+      <tr>
+        <td>${esc(l.time)}</td>
+        <td>${esc(l.tenant)}</td>
+        <td><strong>${esc(l.model)}</strong></td>
+        <td><span class="badge ${l.status === 'BLOCKED' ? 'danger' : 'ok'}">${esc(l.status)}</span></td>
+        <td>$${l.cost.toFixed(4)}</td>
+        <td style="color:var(--ok)">+$${l.saved.toFixed(4)}</td>
+      </tr>
+    `).join('');
+  }
+
+  document.getElementById('polCap').value = state.policy.cap;
+  document.getElementById('polPii').value = state.policy.pii;
+
+  const keyList = document.getElementById('keyList');
+  keyList.innerHTML = state.keys.map((k, idx) => `
+    <div class="row" style="justify-content:space-between; background:var(--surface-2); padding:8px 12px; border-radius:8px;">
+      <code>${esc(k)}</code>
+      <button class="danger" data-delkey="${idx}">Revoke</button>
+    </div>
+  `).join('');
+}
+
+document.getElementById('runRouteBtn').addEventListener('click', () => {
+  const tenant = document.getElementById('simTenant').value.trim() || 'default';
+  const prompt = document.getElementById('simPrompt').value;
+  const tier = document.getElementById('simTier').value;
+
+  const hasSecret = /(\b\d{3}-\d{2}-\d{4}\b|sk-[a-zA-Z0-9]{10,})/.test(prompt);
+  let status = 'ROUTED';
+  let model = 'fast-mini-v2';
+  let cost = 0.0004;
+  let frontierCost = 0.0060;
+
+  if (hasSecret && state.policy.pii === 'block') {
+    status = 'BLOCKED';
+    model = 'guardrail-pii';
+    cost = 0;
+    frontierCost = 0;
+  } else if (tier === 'frontier' || (tier === 'auto' && prompt.length > 220)) {
+    model = 'frontier-pro';
+    cost = frontierCost;
+  }
+
+  state.logs.unshift({
+    time: new Date().toLocaleTimeString(),
+    tenant,
+    model,
+    status,
+    cost,
+    saved: Math.max(0, frontierCost - cost)
+  });
+  saveState();
+  render();
+});
+
+document.getElementById('savePolBtn').addEventListener('click', () => {
+  state.policy.cap = Number(document.getElementById('polCap').value) || 50;
+  state.policy.pii = document.getElementById('polPii').value;
+  saveState();
+  const msg = document.getElementById('polMsg');
+  msg.style.display = 'inline-block';
+  setTimeout(() => { msg.style.display = 'none'; }, 1800);
+});
+
+document.getElementById('genKeyBtn').addEventListener('click', () => {
+  const hex = Math.random().toString(16).slice(2, 10) + Math.random().toString(16).slice(2, 10);
+  state.keys.unshift('tg_live_' + hex);
+  saveState();
+  render();
+});
+
+document.getElementById('keyList').addEventListener('click', (e) => {
+  const idx = e.target.getAttribute('data-delkey');
+  if (idx !== null) {
+    state.keys.splice(Number(idx), 1);
+    saveState();
+    render();
+  }
+});
+
+document.getElementById('exportLogsBtn').addEventListener('click', () => {
+  const rows = ['Time,Tenant,Model,Status,Cost,Saved'];
+  state.logs.forEach(l => rows.push(`"${l.time}","${l.tenant}","${l.model}","${l.status}",${l.cost},${l.saved}`));
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'tokengate_telemetry.csv';
+  a.click();
+});
+
+render();
+</script>
+</body>
+</html>

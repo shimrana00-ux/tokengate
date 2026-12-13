@@ -1,0 +1,11 @@
+services:
+  tokengate:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - TOKENGATE_DB=/data/tokengate.db
+    volumes:
+      - tokengate_data:/data
+volumes:
+  tokengate_data:
