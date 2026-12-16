@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 DB_PATH = os.environ.get("TOKENGATE_DB", "tokengate.db")
 MAX_BODY_BYTES = int(os.environ.get("TOKENGATE_MAX_BODY_BYTES", "65536"))
-PII_RE = re.compile(r"(\\b\\d{3}-\\d{2}-\\d{4}\\b|sk-[a-zA-Z0-9]{10,})")
+PII_RE = re.compile(r"(\b\d{3}-\d{2}-\d{2}-\d{4}\b|sk-[a-zA-Z0-9]{10,})")
 
 
 def connect():
@@ -25,7 +25,6 @@ def init_db():
     with open(os.path.join(os.path.dirname(__file__), "schema.sql"), encoding="utf-8") as f:
         conn = connect()
         conn.executescript(f.read())
-        # Optional one-time bootstrap key; never store the plaintext key.
         bootstrap = os.environ.get("TOKENGATE_BOOTSTRAP_API_KEY")
         tenant = os.environ.get("TOKENGATE_BOOTSTRAP_TENANT", "default")
         if bootstrap:
@@ -143,9 +142,6 @@ class TokenGateHandler(BaseHTTPRequestHandler):
         return self._send(200, {
             "status": status, "model": model, "cost_usd": cost, "saved_usd": saved
         })
-
-    def log_message(self, fmt, *args):
-        super().log_message(fmt, *args)
 
 
 if __name__ == "__main__":
