@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 DB_PATH = os.environ.get("TOKENGATE_DB", "tokengate.db")
 MAX_BODY_BYTES = int(os.environ.get("TOKENGATE_MAX_BODY_BYTES", "65536"))
-PII_RE = re.compile(r"(\b\d{3}-\d{2}-\d{2}-\d{4}\b|sk-[a-zA-Z0-9]{10,})")
+PII_RE = re.compile(r"(\b\d{3}-\d{2}-\d{4}\b|sk-[a-zA-Z0-9]{10,})")
 
 
 def connect():
