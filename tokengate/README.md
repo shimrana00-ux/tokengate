@@ -1,37 +1,89 @@
-# TokenGate — LLM Cost Router & PII Guardrail Proxy
+# TokenGate
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+TokenGate is an early-stage, self-hostable API gateway prototype for prompt routing, basic PII/secret pattern blocking, per-tenant request logs, and daily spend limits.
 
-**Cut LLM API spend by up to 85% and block leaked secrets/PII before they leave your network.**
+> **Status: prototype / not production-ready.** The current router chooses between illustrative model labels and fixed example costs. It does not yet call real model providers, measure actual token usage, or bill customers. The browser dashboard is a local simulator; its generated demo keys and saved data are not connected to the API.
 
-TokenGate sits in front of your AI calls, automatically routing simple tasks to fast, low-cost models while escalating complex reasoning to frontier models—with built-in SQLite telemetry, per-tenant budget caps, and zero external dependencies.
+## Current capabilities
 
-## Features
-- **Smart Complexity Routing:** Routes short/classification prompts to `fast-mini-v2` (\$0.0004) and complex prompts to `frontier-pro` (\$0.0060).
-- **PII & Secret Guardrail:** Blocks prompts containing SSNs or API keys (`sk-...`) before they hit external providers.
-- **Zero-Dependency Core:** Pure Python 3 standard library + SQLite backend + standalone HTML dashboard (`frontend/index.html`).
-- **Drop-In SDK & Docker:** Ready for local testing or 1-command container deployment.
+- Bearer API-key authentication. Only SHA-256 key hashes are stored.
+- Tenant identity is derived from the authenticated API key, not trusted from request JSON.
+- Basic SSN and API-key-pattern blocking.
+- Tenant-scoped request logs.
+- Daily budget guardrail using the configured estimated request costs.
+- SQLite persistence and Docker Compose support.
 
-## Quick Start (60 Seconds)
+## Requirements
+
+- Python 3.10+
+- No third-party Python packages for the API or tests.
+- Docker Compose is optional.
+
+## Local setup
+
+Run commands from the `tokengate/` directory:
+
 ```bash
-# 1. Start the API server
+export TOKENGATE_BOOTSTRAP_TENANT="my-tenant"
+export TOKENGATE_BOOTSTRAP_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+printf 'Save this API key securely: %s\\n' "$TOKENGATE_BOOTSTRAP_API_KEY"
 python3 server.py
-
-# 2. Test routing via curl
-curl -X POST http://localhost:8080/v1/route \
-  -H "Content-Type: application/json" \
-  -d '{"tenant":"acme_prod","prompt":"Summarize this ticket"}'
 ```
 
-Or run with Docker:
+The bootstrap key is hashed and inserted at startup. Keep the plaintext key in a password manager or secret manager. Do not commit it to Git. To rotate it, provision a new key hash in the `api_keys` table and revoke the old key.
+
+Health check:
+
 ```bash
+curl http://localhost:8080/health
+```
+
+Authenticated routing request:
+
+```bash
+curl -X POST http://localhost:8080/v1/route \\
+  -H "Authorization: Bearer $TOKENGATE_BOOTSTRAP_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"prompt":"Summarize this support ticket","tier":"auto"}'
+```
+
+Authenticated logs:
+
+```bash
+curl http://localhost:8080/v1/logs \\
+  -H "Authorization: Bearer $TOKENGATE_BOOTSTRAP_API_KEY"
+```
+
+## Docker Compose
+
+From the `tokengate/` directory, set a strong key and start the service:
+
+```bash
+export TOKENGATE_BOOTSTRAP_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 docker compose up --build
 ```
 
-## Run Tests
+The database is persisted in a named Docker volume. The API is exposed on port 8080 by default.
+
+## Tests
+
+From the `tokengate/` directory:
+
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
+## Important limitations before commercial launch
+
+1. Add real provider adapters and server-side provider credential management.
+2. Replace illustrative model prices with provider pricing and actual token usage.
+3. Add robust PII detection/redaction, not only simple regular expressions.
+4. Implement key creation, rotation, and revocation workflows.
+5. Add rate limiting, request timeouts, structured operational monitoring, and production-grade deployment configuration.
+6. Review privacy, retention, security, and legal requirements before processing customer prompts.
+
+The current dashboard at `frontend/index.html` is a standalone visual simulator, not a production control panel.
+
 ## License
-MIT © 2026
+
+MIT. See [LICENSE](LICENSE).
