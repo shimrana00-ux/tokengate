@@ -78,6 +78,42 @@ class TestTokenGate(unittest.TestCase):
         self.assertEqual(self.request("GET", "/v1/logs")[0], 401)
         self.assertEqual(self.request("GET", "/v1/logs", key=self.api_key)[0], 200)
 
+    def test_revoked_api_key_is_rejected(self):
+        conn = server.connect()
+        conn.execute("UPDATE api_keys SET revoked = 1 WHERE tenant_id = ?", ("test-tenant",))
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.request("GET", "/v1/logs", key=self.api_key)[0], 401)
+
+    def test_daily_budget_is_enforced(self):
+        conn = server.connect()
+        conn.execute("UPDATE tenants SET daily_budget_usd = ? WHERE id = ?", (0.0001, "test-tenant"))
+        conn.commit()
+        conn.close()
+        status, body = self.request(
+            "POST", "/v1/route", {"prompt": "hello", "tier": "fast"}, self.api_key
+        )
+        self.assertEqual(status, 429)
+        self.assertIn(b"daily_budget_exceeded", body)
+        conn = server.connect()
+        count = conn.execute("SELECT COUNT(*) FROM request_logs").fetchone()[0]
+        conn.close()
+        self.assertEqual(count, 0)
+
+    def test_logs_are_scoped_to_authenticated_tenant(self):
+        second_key = "tg_second_test_key_only"
+        conn = server.connect()
+        conn.execute("INSERT INTO tenants (id, plan, daily_budget_usd) VALUES (?, ?, ?)",
+                     ("second-tenant", "starter", 1.0))
+        conn.execute("INSERT INTO api_keys (key_hash, tenant_id, label) VALUES (?, ?, ?)",
+                     (hashlib.sha256(second_key.encode()).hexdigest(), "second-tenant", "second"))
+        conn.commit()
+        conn.close()
+        self.request("POST", "/v1/route", {"prompt": "hello"}, self.api_key)
+        status, body = self.request("GET", "/v1/logs", key=second_key)
+        self.assertEqual(status, 200)
+        self.assertIn(b'"logs": []', body)
+
 
 if __name__ == "__main__":
     unittest.main()
