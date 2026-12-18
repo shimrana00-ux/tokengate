@@ -4,7 +4,9 @@ services:
     ports:
       - "8080:8080"
     environment:
-      - TOKENGATE_DB=/data/tokengate.db
+      TOKENGATE_DB: /data/tokengate.db
+      TOKENGATE_BOOTSTRAP_API_KEY: ${TOKENGATE_BOOTSTRAP_API_KEY:?Set TOKENGATE_BOOTSTRAP_API_KEY before starting}
+      TOKENGATE_BOOTSTRAP_TENANT: ${TOKENGATE_BOOTSTRAP_TENANT:-default}
     volumes:
       - tokengate_data:/data
 volumes:
