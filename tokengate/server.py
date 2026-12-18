@@ -14,6 +14,7 @@ PII_RE = re.compile(r"(\b\d{3}-\d{2}-\d{4}\b|sk-[a-zA-Z0-9]{10,})")
 def connect():
     conn = sqlite3.connect(DB_PATH, timeout=5)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
@@ -111,6 +112,8 @@ class TokenGateHandler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "invalid_tier"})
 
         conn = connect()
+        # Serialize budget checks and writes so concurrent requests cannot overspend.
+        conn.execute("BEGIN IMMEDIATE")
         tenant_row = conn.execute(
             "SELECT daily_budget_usd, pii_mode FROM tenants WHERE id = ?", (tenant,)
         ).fetchone()
