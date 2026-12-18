@@ -6,7 +6,7 @@ on:
       - "tokengate/**"
       - ".github/workflows/tokengate-tests.yml"
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "tokengate/**"
       - ".github/workflows/tokengate-tests.yml"
