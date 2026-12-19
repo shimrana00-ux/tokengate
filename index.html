@@ -290,7 +290,7 @@ document.getElementById('runRouteBtn').addEventListener('click', () => {
   const today = new Date().toDateString();
   const spentToday = state.logs.reduce((sum, log) => {
     const sameDay = log.createdAt && new Date(log.createdAt).toDateString() === today;
-    return sum + (sameDay && log.status === 'ROUTED' ? log.cost : 0);
+    return sum + (sameDay && log.tenant === tenant && log.status === 'ROUTED' ? log.cost : 0);
   }, 0);
   if (status === 'ROUTED' && spentToday + cost > state.policy.cap) {
     status = 'BUDGET_BLOCKED';
@@ -312,7 +312,8 @@ document.getElementById('runRouteBtn').addEventListener('click', () => {
 });
 
 document.getElementById('savePolBtn').addEventListener('click', () => {
-  state.policy.cap = Number(document.getElementById('polCap').value) || 50;
+  const requestedCap = Number(document.getElementById('polCap').value);
+  state.policy.cap = Number.isFinite(requestedCap) && requestedCap >= 1 ? requestedCap : 50;
   state.policy.pii = document.getElementById('polPii').value;
   saveState();
   const msg = document.getElementById('polMsg');
@@ -339,7 +340,7 @@ document.getElementById('keyList').addEventListener('click', (e) => {
 document.getElementById('exportLogsBtn').addEventListener('click', () => {
   const csvCell = value => {
     let text = String(value ?? '');
-    if (/^[=+@-\t\r]/.test(text)) text = "'" + text;
+    if (/^[=+@]/.test(text) || /^[-\t\r]/.test(text)) text = "'" + text;
     return '"' + text.replace(/"/g, '""') + '"';
   };
   const rows = ['Time,Tenant,Model,Status,Cost,Saved'];
