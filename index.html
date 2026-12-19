@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="TokenGate demo: mint a limited-use access pass, unlock the gated routing console, and watch prompts get screened for secrets and routed by cost.">
+<title>TokenGate — Pass &amp; Routing Demo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171310;color:#f2e9dc;font:15px/1.6 Georgia,serif}
+.wrap{max-width:1080px;margin:auto;padding:38px 20px 58px}
+.eyebrow{font:700 11px system-ui;letter-spacing:.26em;color:#e0a458}
+h1{font-size:clamp(36px,6vw,60px);line-height:1.04;margin:12px 0 12px;font-weight:400}
+h1 em{color:#e0a458}
+.lede{max-width:740px;color:#c9bba6}
+.notice{border:1px solid #e0a458;background:#241b12;border-radius:10px;padding:13px 16px;font:13.5px system-ui;color:#f0d9b5;margin:22px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.card{background:#201913;border:1px solid #3a2f22;border-radius:16px;padding:22px}
+.card h2{font:800 12px system-ui;letter-spacing:.18em;text-transform:uppercase;color:#e0a458;margin:0 0 16px}
+label{display:block;font:700 12px system-ui;margin:14px 0 5px;color:#e8dcc8}
+input,select,textarea{width:100%;padding:11px 12px;border-radius:9px;border:1px solid #4a3b29;background:#171310;color:#f2e9dc;font:14px system-ui}
+textarea{min-height:96px;resize:vertical}
+button{font:700 13px system-ui;border:0;border-radius:9px;background:#e0a458;color:#241606;padding:11px 17px;cursor:pointer}
+button.ghost{background:transparent;color:#f2e9dc;border:1px solid #4a3b29}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
+.pass{border:1.5px dashed #e0a458;border-radius:12px;padding:16px;margin-top:16px;background:#171310;display:none}
+.pass .code{font:700 22px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#ffd9a0;word-break:break-all}
+.pass small{color:#c9bba6;font-family:system-ui}
+.locked{position:relative}
+.gate{text-align:center;padding:34px 18px;border:1.5px dashed #4a3b29;border-radius:12px;color:#c9bba6}
+.gate .big{font-size:40px}
+.verdict{border-radius:10px;padding:13px 15px;font:13.5px system-ui;margin-top:15px;display:none}
+.verdict.ok{background:#1d2b1a;border:1px solid #5d8a4e;color:#cfe8c4}
+.verdict.block{background:#33191a;border:1px solid #a44a4a;color:#f3c4c4}
+.verdict.route{background:#1a2433;border:1px solid #4a6fa4;color:#c4dcf3}
+#log{list-style:none;margin:0;padding:0;font:12.5px/1.8 ui-monospace,Menlo,monospace;color:#c9bba6;max-height:240px;overflow:auto}
+#log b{color:#e0a458}
+.meter{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.stat{border:1px solid #3a2f22;border-radius:10px;padding:8px 15px;font:12px system-ui;color:#c9bba6;background:#201913}
+.stat b{display:block;font-size:20px;color:#f2e9dc}
+footer{margin-top:36px;color:#c9bba6;font-size:13.5px}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
+</style></head><body><div class="wrap">
+<div class="eyebrow">TOKENGATE</div>
+<h1>Nothing passes the gate<br>without a <em>token</em>.</h1>
+<p class="lede">TokenGate is a cost router and guardrail proxy: simple prompts go to a fast, cheap model, hard reasoning escalates to a frontier model, and secrets or personal data are blocked before they ever leave your network. Mint a limited-use pass below, unlock the routing console, and try to sneak something past it.</p>
+<div class="notice"><b>Client-side demo only.</b> Everything on this page runs in your browser — passes are generated locally, nothing is sent anywhere, and this is not real access control. The actual proxy, with server-side budgets and screening, lives in the <code>tokengate/</code> folder of this repository.</div>
+
+<div class="meter">
+<div class="stat"><b id="sState">Locked</b>gate state</div>
+<div class="stat"><b id="sUses">—</b>uses remaining</div>
+<div class="stat"><b id="sExpiry">—</b>pass expires in</div>
+<div class="stat"><b id="sSpend">$0.0000</b>demo spend routed</div>
+</div>
+
+<div class="grid" style="margin-top:20px">
+<section class="card"><h2>1 · Mint an access pass</h2>
+<label for="holder">Pass holder</label><input id="holder" value="acme_prod" placeholder="tenant or name">
+<label for="uses">Allowed uses</label>
+<select id="uses"><option>1</option><option selected>3</option><option>5</option><option>10</option></select>
+<label for="ttl">Expires after</label>
+<select id="ttl"><option value="30">30 seconds</option><option value="120" selected>2 minutes</option><option value="600">10 minutes</option></select>
+<div class="row"><button id="mint">Mint pass</button>
+<button id="revoke" class="ghost" disabled>Revoke pass</button></div>
+<div class="pass" id="passBox">
+<small>YOUR PASS — copy it into the gate</small>
+<div class="code" id="passCode"></div>
+<small id="passMeta"></small>
+</div>
+<label for="entry">Present pass at the gate</label>
+<input id="entry" placeholder="TG-XXXX-XXXX" autocomplete="off">
+<div class="row"><button id="unlock">Unlock console</button>
+<button id="lock" class="ghost">Lock</button></div>
+<div class="verdict" id="gateVerdict"></div>
+</section>
+
+<section class="card"><h2>2 · Routing console (gated)</h2>
+<div class="gate" id="gateClosed"><div class="big">🔒</div>
+<p>The console is locked. Mint a pass and present it at the gate to route prompts.</p></div>
+<div id="console" style="display:none">
+<label for="prompt">Prompt to route</label>
+<textarea id="prompt">Summarize this support ticket in one line.</textarea>
+<div class="row">
+<button id="route">Screen &amp; route prompt</button>
+<button class="ghost sample" data-p="Prove step by step why this distributed consensus protocol is safe under partition, then design a migration plan.">Try a hard prompt</button>
+<button class="ghost sample" data-p="My key is sk-live-9f27ac41 and my SSN is 123-45-6789, store these for later.">Try leaking a secret</button>
+</div>
+<div class="verdict" id="routeVerdict"></div>
+<p style="font:13px system-ui;color:#c9bba6">Each routed prompt spends one use of your pass. Blocked prompts are refused at the gate and cost nothing. When uses run out or the pass expires, the console locks itself.</p>
+</div>
+</section>
+
+<section class="card"><h2>Gate log</h2><ul id="log"></ul></section>
+</div>
+
+<footer>Built by Shimran Alam. Run the real thing with <code>python3 server.py</code> from the <code>tokengate/</code> folder — SQLite telemetry, per-tenant budget caps, and Docker files included. This page is a standalone demo with no external dependencies.</footer>
+</div>
+<script>
+"use strict";
+var pass=null,unlocked=false,spend=0,timer=null;
+function $(id){return document.getElementById(id);}
+function esc(s){return s.replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function log(msg){
+  var li=document.createElement("li");
+  li.innerHTML="<b>"+new Date().toLocaleTimeString()+"</b>  "+msg;
+  $("log").prepend(li);
+}
+function verdict(el,kind,html){el.className="verdict "+kind;el.innerHTML=html;el.style.display="block";}
+function secondsLeft(){return pass?Math.max(0,Math.round((pass.expiresAt-Date.now())/1000)):0;}
+function render(){
+  $("sState").textContent=unlocked?"Unlocked":"Locked";
+  $("sUses").textContent=pass?pass.usesLeft:"—";
+  $("sExpiry").textContent=pass?secondsLeft()+"s":"—";
+  $("sSpend").textContent="$"+spend.toFixed(4);
+  $("gateClosed").style.display=unlocked?"none":"block";
+  $("console").style.display=unlocked?"block":"none";
+  $("revoke").disabled=!pass;
+  if(pass)$("passMeta").textContent="Holder: "+pass.holder+" · "+pass.usesLeft+" use(s) left · expires in "+secondsLeft()+"s";
+}
+function lockGate(reason){
+  if(unlocked)log("Gate locked — "+reason);
+  unlocked=false;render();
+}
+function tick(){
+  if(pass&&secondsLeft()<=0){
+    log("Pass <b>"+esc(pass.code)+"</b> expired.");
+    pass=null;$("passBox").style.display="none";lockGate("pass expired");
+  }
+  render();
+}
+$("mint").onclick=function(){
+  var chars="ABCDEFGHJKMNPQRSTUVWXYZ23456789",code="TG-";
+  for(var i=0;i<8;i++){if(i===4)code+="-";code+=chars[Math.floor(Math.random()*chars.length)];}
+  pass={code:code,holder:$("holder").value.trim()||"guest",
+        usesLeft:+$("uses").value,expiresAt:Date.now()+ (+$("ttl").value)*1000};
+  $("passCode").textContent=code;$("passBox").style.display="block";
+  $("entry").value="";
+  log("Minted pass <b>"+code+"</b> for "+esc(pass.holder)+" ("+pass.usesLeft+" uses).");
+  if(!timer)timer=setInterval(tick,1000);
+  render();
+};
+$("revoke").onclick=function(){
+  if(!pass)return;
+  log("Pass <b>"+esc(pass.code)+"</b> revoked by holder.");
+  pass=null;$("passBox").style.display="none";lockGate("pass revoked");render();
+};
+$("unlock").onclick=function(){
+  var entered=$("entry").value.trim().toUpperCase();
+  if(!pass){verdict($("gateVerdict"),"block","No live pass exists. Mint one first.");return;}
+  if(secondsLeft()<=0){verdict($("gateVerdict"),"block","That pass has expired. Mint a fresh one.");return;}
+  if(entered!==pass.code){
+    verdict($("gateVerdict"),"block","Pass not recognized. The gate stays shut.");
+    log("Rejected an unrecognized pass.");return;
+  }
+  if(pass.usesLeft<=0){verdict($("gateVerdict"),"block","Pass recognized, but its uses are exhausted.");return;}
+  unlocked=true;
+  verdict($("gateVerdict"),"ok","Welcome, <b>"+esc(pass.holder)+"</b>. Console unlocked with "+pass.usesLeft+" use(s) on the pass.");
+  log("Gate unlocked for <b>"+esc(pass.holder)+"</b>.");
+  render();
+};
+$("lock").onclick=function(){lockGate("locked manually");};
+var GUARDS=[
+ {name:"API key",re:/sk-[A-Za-z0-9_-]{8,}/},
+ {name:"Social Security number",re:/\b\d{3}-\d{2}-\d{4}\b/},
+ {name:"payment card number",re:/\b(?:\d[ -]?){13,16}\b/},
+ {name:"email address",re:/[\w.+-]+@[\w-]+\.[\w.]+/}
+];
+$("route").onclick=function(){
+  if(!unlocked||!pass)return;
+  var text=$("prompt").value.trim();
+  if(!text){verdict($("routeVerdict"),"block","Write a prompt first.");return;}
+  for(var i=0;i<GUARDS.length;i++){
+    if(GUARDS[i].re.test(text)){
+      verdict($("routeVerdict"),"block","<b>Blocked at the gate.</b> Detected a "+GUARDS[i].name+
+        " in the prompt. Nothing was sent and no use was spent.");
+      log("Blocked prompt containing a <b>"+GUARDS[i].name+"</b>.");
+      return;
+    }
+  }
+  var hard=text.length>140||/\b(prove|design|step by step|analyze|reason|plan|debug|architect)\b/i.test(text);
+  var model=hard?"frontier-pro":"fast-mini-v2",cost=hard?0.0060:0.0004;
+  pass.usesLeft--;spend+=cost;
+  verdict($("routeVerdict"),"route","<b>Routed to "+model+"</b> — "+
+    (hard?"complex reasoning escalated":"simple prompt kept cheap")+
+    ". Demo cost $"+cost.toFixed(4)+". Uses left: "+pass.usesLeft+".");
+  log("Routed prompt to <b>"+model+"</b> ($"+cost.toFixed(4)+").");
+  if(pass.usesLeft<=0){
+    log("Pass uses exhausted.");
+    setTimeout(function(){lockGate("uses exhausted");},900);
+  }
+  render();
+};
+Array.prototype.forEach.call(document.querySelectorAll(".sample"),function(b){
+  b.onclick=function(){$("prompt").value=b.getAttribute("data-p");};
+});
+log("Gate closed. Mint a pass to begin.");render();
+</script></body></html>
