@@ -179,8 +179,28 @@ let state = {
 };
 try {
   const raw = localStorage.getItem(KEY);
-  if (raw) state = JSON.parse(raw);
-} catch (e) {}
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      state.logs = Array.isArray(parsed.logs) ? parsed.logs.filter(l => l && typeof l === 'object').slice(0, 1000).map(l => ({
+        time: String(l.time || ''),
+        createdAt: Number.isFinite(Number(l.createdAt)) ? Number(l.createdAt) : null,
+        tenant: String(l.tenant || 'default').slice(0, 80),
+        model: String(l.model || 'unknown').slice(0, 80),
+        status: ['ROUTED', 'BLOCKED', 'BUDGET_BLOCKED'].includes(l.status) ? l.status : 'ROUTED',
+        cost: Number.isFinite(Number(l.cost)) && Number(l.cost) >= 0 ? Number(l.cost) : 0,
+        saved: Number.isFinite(Number(l.saved)) && Number(l.saved) >= 0 ? Number(l.saved) : 0
+      })) : [];
+      state.policy = {
+        cap: Number.isFinite(Number(parsed.policy?.cap)) && Number(parsed.policy.cap) > 0 ? Number(parsed.policy.cap) : 50,
+        pii: parsed.policy?.pii === 'allow' ? 'allow' : 'block'
+      };
+      state.keys = Array.isArray(parsed.keys) ? parsed.keys.filter(k => typeof k === 'string').slice(0, 100) : [];
+    }
+  }
+} catch (e) {
+  state = { logs: [], policy: { cap: 50, pii: 'block' }, keys: [] };
+}
 
 function saveState() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
@@ -204,7 +224,7 @@ function render() {
   state.logs.forEach(l => {
     spend += l.cost;
     saved += l.saved;
-    if (l.status === 'BLOCKED') blocked++;
+    if (l.status === 'BLOCKED' || l.status === 'BUDGET_BLOCKED') blocked++;
   });
   document.getElementById('stReq').textContent = state.logs.length;
   document.getElementById('stSpend').textContent = '$' + spend.toFixed(4);
@@ -243,37 +263,57 @@ document.getElementById('runRouteBtn').addEventListener('click', () => {
   const tenant = document.getElementById('simTenant').value.trim() || 'default';
   const prompt = document.getElementById('simPrompt').value;
   const tier = document.getElementById('simTier').value;
+  if (!prompt.trim()) {
+    alert('Enter a sample prompt before running the simulator.');
+    return;
+  }
+  if (tenant.length > 80) {
+    alert('Tenant ID must be 80 characters or fewer.');
+    return;
+  }
 
   const hasSecret = /(\b\d{3}-\d{2}-\d{4}\b|sk-[a-zA-Z0-9]{10,})/.test(prompt);
   let status = 'ROUTED';
   let model = 'fast-mini-v2';
   let cost = 0.0004;
-  let frontierCost = 0.0060;
+  const frontierCost = 0.0060;
 
   if (hasSecret && state.policy.pii === 'block') {
     status = 'BLOCKED';
     model = 'guardrail-pii';
     cost = 0;
-    frontierCost = 0;
   } else if (tier === 'frontier' || (tier === 'auto' && prompt.length > 220)) {
     model = 'frontier-pro';
     cost = frontierCost;
   }
 
+  const today = new Date().toDateString();
+  const spentToday = state.logs.reduce((sum, log) => {
+    const sameDay = log.createdAt && new Date(log.createdAt).toDateString() === today;
+    return sum + (sameDay && log.tenant === tenant && log.status === 'ROUTED' ? log.cost : 0);
+  }, 0);
+  if (status === 'ROUTED' && spentToday + cost > state.policy.cap) {
+    status = 'BUDGET_BLOCKED';
+    model = 'budget-guardrail';
+    cost = 0;
+  }
+
   state.logs.unshift({
     time: new Date().toLocaleTimeString(),
+    createdAt: Date.now(),
     tenant,
     model,
     status,
     cost,
-    saved: Math.max(0, frontierCost - cost)
+    saved: status === 'ROUTED' ? Math.max(0, frontierCost - cost) : 0
   });
   saveState();
   render();
 });
 
 document.getElementById('savePolBtn').addEventListener('click', () => {
-  state.policy.cap = Number(document.getElementById('polCap').value) || 50;
+  const requestedCap = Number(document.getElementById('polCap').value);
+  state.policy.cap = Number.isFinite(requestedCap) && requestedCap >= 1 ? requestedCap : 50;
   state.policy.pii = document.getElementById('polPii').value;
   saveState();
   const msg = document.getElementById('polMsg');
@@ -298,13 +338,23 @@ document.getElementById('keyList').addEventListener('click', (e) => {
 });
 
 document.getElementById('exportLogsBtn').addEventListener('click', () => {
+  const csvCell = value => {
+    let text = String(value ?? '');
+    if (/^[=+@]/.test(text) || /^[-\t\r]/.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  };
   const rows = ['Time,Tenant,Model,Status,Cost,Saved'];
-  state.logs.forEach(l => rows.push(`"${l.time}","${l.tenant}","${l.model}","${l.status}",${l.cost},${l.saved}`));
-  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  state.logs.forEach(l => rows.push([
+    csvCell(l.time), csvCell(l.tenant), csvCell(l.model), csvCell(l.status),
+    Number(l.cost) || 0, Number(l.saved) || 0
+  ].join(',')));
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(blob);
+  a.href = url;
   a.download = 'tokengate_telemetry.csv';
   a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
 render();
