@@ -38,7 +38,28 @@ button:disabled{opacity:.4;cursor:default}
 .stat b{display:block;font-size:20px;color:#f2e9dc}
 footer{margin-top:36px;color:#c9bba6;font-size:13.5px}
 code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
-</style></head><body><div class="wrap">
+</style><style id="premium-polish-v2">
+/* premium-polish v2 */
+html{scroll-behavior:smooth}
+::selection{background:rgba(56,189,248,.35)}
+body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,.btn,input,select,textarea,a{transition:transform .18s ease,box-shadow .18s ease,filter .18s ease,border-color .18s ease}
+button,.btn{border-radius:12px}
+button:hover,.btn:hover{transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 12px 28px rgba(2,6,23,.28)}
+button:active,.btn:active{transform:translateY(0) scale(.98)}
+input,select,textarea{border-radius:10px}
+input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 3px rgba(56,189,248,.45)}
+:focus-visible{outline:3px solid rgba(56,189,248,.7);outline-offset:2px}
+.card,.panel,section,article,.tile{box-shadow:0 14px 36px rgba(2,6,23,.18),inset 0 1px 0 rgba(255,255,255,.14)}
+h1,h2{letter-spacing:.01em}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:linear-gradient(#38bdf8,#7c3aed);border-radius:99px}
+@keyframes ppFloatIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+body>*{animation:ppFloatIn .55s ease both}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}body>*{animation:none}button,.btn,input,select,textarea,a{transition:none}}
+@media (max-width:640px){img,canvas,video{max-width:100%;height:auto}}
+</style>
+</head><body><div class="wrap">
 <div class="eyebrow">TOKENGATE</div>
 <h1>Nothing passes the gate<br>without a <em>token</em>.</h1>
 <p class="lede">TokenGate is a cost router and guardrail proxy: simple prompts go to a fast, cheap model, hard reasoning escalates to a frontier model, and secrets or personal data are blocked before they ever leave your network. Mint a limited-use pass below, unlock the routing console, and try to sneak something past it.</p>
