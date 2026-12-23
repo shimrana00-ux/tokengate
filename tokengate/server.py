@@ -70,6 +70,32 @@ def daily_spend(tenant_id):
         conn.close()
 
 
+def record_request_within_budget(tenant_id, budget, model, status, cost, saved):
+    """Atomically check and record spend so concurrent requests cannot overrun the cap."""
+    conn = connect_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            """SELECT COALESCE(SUM(cost_usd), 0)
+               FROM request_logs
+               WHERE tenant_id = ? AND date(created_at) = date('now')""",
+            (tenant_id,),
+        ).fetchone()
+        if float(row[0]) + cost > float(budget):
+            conn.rollback()
+            return False
+        conn.execute(
+            """INSERT INTO request_logs
+               (tenant_id, routed_model, status, cost_usd, saved_usd)
+               VALUES (?, ?, ?, ?, ?)""",
+            (tenant_id, model, status, cost, saved),
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
 class TokenGateHandler(BaseHTTPRequestHandler):
     def _send(self, code, payload):
         body = json.dumps(payload).encode("utf-8")
@@ -147,20 +173,8 @@ class TokenGateHandler(BaseHTTPRequestHandler):
             status, model, cost, saved = "ROUTED", "fast-mini-v2", 0.0004, 0.0056
 
         tenant_id, budget = tenant
-        if daily_spend(tenant_id) + cost > float(budget):
+        if not record_request_within_budget(tenant_id, budget, model, status, cost, saved):
             return self._send(429, {"error": "daily_budget_exceeded"})
-
-        conn = connect_db()
-        try:
-            conn.execute(
-                """INSERT INTO request_logs
-                   (tenant_id, routed_model, status, cost_usd, saved_usd)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (tenant_id, model, status, cost, saved),
-            )
-            conn.commit()
-        finally:
-            conn.close()
         return self._send(200, {"status": status, "model": model, "cost_usd": cost, "saved_usd": saved})
 
 
