@@ -1,37 +1,48 @@
 # TokenGate — LLM Cost Router & PII Guardrail Proxy
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+TokenGate is a lightweight API gateway that routes prompts, blocks selected sensitive patterns, records tenant-scoped usage, and enforces daily spend limits.
 
-**Cut LLM API spend by up to 85% and block leaked secrets/PII before they leave your network.**
+## Security model
 
-TokenGate sits in front of your AI calls, automatically routing simple tasks to fast, low-cost models while escalating complex reasoning to frontier models—with built-in SQLite telemetry, per-tenant budget caps, and zero external dependencies.
+- All routes except `/health` require a tenant API key in `Authorization: Bearer <key>`.
+- API keys are stored as SHA-256 hashes in `api_keys`; plaintext keys are never written to SQLite.
+- Bootstrap the first key with environment variables before starting the server:
+  ```bash
+  export TOKENGATE_DEFAULT_TENANT="acme_prod"
+  export TOKENGATE_API_KEY="replace-with-a-long-random-secret"
+  python3 server.py
+  ```
+- The bootstrap key is inserted for the configured tenant on startup. Rotate it by revoking the old row in `api_keys` and bootstrapping a new key.
+- The tenant is derived from the API key. A caller-supplied `tenant` field is ignored, preventing tenant impersonation.
+- `/v1/logs` returns only the authenticated tenant's logs.
+- Request bodies are limited to 64 KiB; prompts are limited to 20,000 characters.
+- Daily budget enforcement uses the tenant's configured `daily_budget_usd` and the current UTC date.
 
-## Features
-- **Smart Complexity Routing:** Routes short/classification prompts to `fast-mini-v2` (\$0.0004) and complex prompts to `frontier-pro` (\$0.0060).
-- **PII & Secret Guardrail:** Blocks prompts containing SSNs or API keys (`sk-...`) before they hit external providers.
-- **Zero-Dependency Core:** Pure Python 3 standard library + SQLite backend + standalone HTML dashboard (`frontend/index.html`).
-- **Drop-In SDK & Docker:** Ready for local testing or 1-command container deployment.
+## Quick start
 
-## Quick Start (60 Seconds)
 ```bash
-# 1. Start the API server
+cd tokengate
+export TOKENGATE_API_KEY="replace-with-a-long-random-secret"
 python3 server.py
-
-# 2. Test routing via curl
-curl -X POST http://localhost:8080/v1/route \
-  -H "Content-Type: application/json" \
-  -d '{"tenant":"acme_prod","prompt":"Summarize this ticket"}'
 ```
 
-Or run with Docker:
 ```bash
-docker compose up --build
+curl -X POST http://localhost:8080/v1/route \
+  -H "Authorization: Bearer $TOKENGATE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"Summarize this support ticket"}'
 ```
 
-## Run Tests
+## Run tests
+
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
+## Docker
+
+Set `TOKENGATE_API_KEY` in the environment before running the container. Do not commit real keys to the repository.
+
 ## License
+
 MIT © 2026
