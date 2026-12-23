@@ -48,6 +48,15 @@ class TestTokenGate(unittest.TestCase):
         conn.close()
         self.assertIsNone(server.resolve_tenant("valid-test-key"))
 
+    def test_budget_check_and_record_are_atomic_and_enforce_cap(self):
+        self.assertTrue(server.record_request_within_budget(
+            "tenant-a", 1.0, "fast-mini-v2", "ROUTED", 0.75, 0.0
+        ))
+        self.assertFalse(server.record_request_within_budget(
+            "tenant-a", 1.0, "frontier-pro", "ROUTED", 0.50, 0.0
+        ))
+        self.assertAlmostEqual(server.daily_spend("tenant-a"), 0.75)
+
     def test_daily_spend_is_scoped_to_tenant(self):
         conn = sqlite3.connect(server.DB_PATH)
         conn.execute(
