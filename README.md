@@ -38,4 +38,4 @@ Use the repository's Docker files when you want to explore its containerized set
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [tokengate/LICENSE](tokengate/LICENSE).
